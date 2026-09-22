@@ -26,6 +26,60 @@ function jo.framework:getItemCount(source, item, meta)
   return Inventory:getItemCount(source, nil, item, meta) or 0
 end
 
+local function normalizeItem(data)
+  return {
+    -- custom inventory items only have their `crafted_id`
+    id = data.id or data.mainid or data.crafted_id,
+    amount = data.amount or data.count or 0,
+    item = data.name or data.item,
+    metadata = type(data.metadata) == "table" and data.metadata or {}
+  }
+end
+
+local function itemMatchesSelector(item, selector)
+  if not selector then return true end
+  if selector.id ~= nil and tostring(item.id) ~= tostring(selector.id) then return false end
+  if selector.metadata and not table.isEgal(selector.metadata, item.metadata, false) then return false end
+  return true
+end
+
+function jo.framework:getItem(source, item, selector, invId)
+  local invItems
+  if invId then
+    invItems = Inventory:getCustomInventoryItems(invId)
+  else
+    invItems = Inventory:getUserInventoryItems(source)
+  end
+
+  for _, data in pairs(invItems or {}) do
+    local normalizedItem = normalizeItem(data)
+    if normalizedItem.item == item and itemMatchesSelector(normalizedItem, selector) then
+      return normalizedItem
+    end
+  end
+end
+
+function jo.framework:setItemMetadata(source, itemId, metadata, invId)
+  if itemId == nil or type(metadata) ~= "table" then return false end
+  if invId then
+    local current
+    for _, data in pairs(Inventory:getCustomInventoryItems(invId) or {}) do
+      if tostring(data.crafted_id) == tostring(itemId) then
+        current = data
+        break
+      end
+    end
+    if not current then return false end
+    -- VORP replaces the metadata of a custom inventory item: merge it as for the player inventory.
+    -- No amount: VORP keeps the amount of the row, the listed amount can sum several rows.
+    return Inventory:updateCustomInventoryItem(invId, current.crafted_id, table.merge(false, {}, current.metadata, metadata)) == true
+  end
+  local item = Inventory:getItemById(source, itemId)
+  if not item then return false end
+  -- Without the amount, VORP gives the new metadata to only one item of the stack.
+  return Inventory:setItemMetadata(source, itemId, metadata, item.count) == true
+end
+
 function jo.framework:registerUseItem(item, closeAfterUsed, callback)
   if type(closeAfterUsed) == "function" then
     callback = closeAfterUsed
@@ -147,7 +201,7 @@ function jo.framework:getItemsFromInventory(invId)
 
   for i = 1, #invItems do
     items[i] = {
-      id = invItems[i].id,
+      id = invItems[i].id or invItems[i].crafted_id,
       amount = invItems[i].amount,
       item = invItems[i].name,
       metadata = invItems[i].metadata
