@@ -77,6 +77,23 @@ function jo.framework:removeInventory(invId)
   return Inventory.DeleteInventory(invId)
 end
 
+-- Keys rsg-inventory adds to the info by itself: decay state and weapon serial
+local rsgInfoKeys = { quality = true, lastUpdate = true, serie = true }
+
+--- Whether an item has exactly the given metadata, as vorp_inventory: an item without metadata must not stand for another one.
+--- The keys rsg-inventory adds by itself (decay, serial, default info of the item) are ignored unless `meta` sets them.
+local function hasSameMetadata(data, meta)
+  local defaultInfo = RSGCore.Shared.Items[data.name]?.info or {}
+  local info = {}
+  for key, value in pairs(type(data.info) == "table" and data.info or {}) do
+    local addedByRsg = rsgInfoKeys[key] or table.isEgal(defaultInfo[key], value)
+    if meta[key] ~= nil or not addedByRsg then
+      info[key] = value
+    end
+  end
+  return table.isEgal(meta, info)
+end
+
 function jo.framework:canUseItem(source, item, amount, meta, remove)
   local items = Inventory:GetItemsByName(source, item)
 
@@ -86,7 +103,7 @@ function jo.framework:canUseItem(source, item, amount, meta, remove)
   for i = 1, #items do
     local data = items[i]
     if meta then
-      if table.isEgal(data.info, meta, false, false, true) then
+      if hasSameMetadata(data, meta) then
         if data.amount >= amount then
           if remove then
             Inventory:RemoveItem(source, item, amount, data.slot)
@@ -199,7 +216,7 @@ function jo.framework:getItemCount(source, item, meta)
   for i = 1, #items do
     local data = items[i]
     if meta then
-      if table.isEgal(data.info, meta, false, false, true) then
+      if hasSameMetadata(data, meta) then
         count = count + data.amount
       end
     else
