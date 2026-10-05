@@ -10,6 +10,36 @@ end)
 -- INVENTORY
 -------------
 
+-- rsg-inventory sends the use of these item types to rsg-weapons, never to CreateUseableItem: their callbacks are also called from the use event below.
+-- rsg-weapons equips them as well when it is started.
+local weaponItemTypes = { weapon = true, weapon_thrown = true, equipment = true }
+local allowedDuringMelee = { weapon = true, weapon_thrown = true }
+local weaponUseCallbacks = {}
+local useCooldowns = {}
+
+RegisterNetEvent("rsg-inventory:server:useItem", function(clientItem)
+  local source = source
+  local slot = type(clientItem) == "table" and clientItem.slot
+  if not slot then return end
+  -- Same checks as rsg-inventory before it sends the item to rsg-weapons.
+  local now = GetGameTimer()
+  if useCooldowns[source] and now - useCooldowns[source] < 250 then return end
+  useCooldowns[source] = now
+  local Player = RSGCore.Functions.GetPlayer(source)
+  local playerMetadata = Player and Player.PlayerData.metadata
+  if not playerMetadata or playerMetadata.isdead or playerMetadata.ishandcuffed then return end
+  -- Only the slot comes from the client: the item is read again on the server.
+  local itemData = Inventory:GetItemBySlot(source, slot)
+  local use = itemData and weaponUseCallbacks[itemData.name]
+  if not use or not weaponItemTypes[itemData.type] then return end
+  -- Only the client knows the melee state: it is asked through the ox_lib callback of rsg-inventory, when this resource loads ox_lib.
+  if not allowedDuringMelee[itemData.type] and lib?.callback and lib.callback.await("rsg-inventory:client:isInMelee", source) then return end
+  use.callback(source, { metadata = itemData.info })
+  if use.closeAfterUsed then
+    TriggerClientEvent("rsg-inventory:client:closeInv", source)
+  end
+end)
+
 function jo.framework:registerUseItem(item, closeAfterUsed, callback)
   if type(closeAfterUsed) == "function" then
     callback = closeAfterUsed
@@ -25,6 +55,9 @@ function jo.framework:registerUseItem(item, closeAfterUsed, callback)
       TriggerClientEvent("rsg-inventory:client:closeInv", source)
     end
   end)
+  if weaponItemTypes[RSGCore.Shared.Items[item].type] then
+    weaponUseCallbacks[item] = { callback = callback, closeAfterUsed = closeAfterUsed }
+  end
 end
 
 function jo.framework:createInventory(id, name, invConfig)
