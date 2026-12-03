@@ -22,6 +22,33 @@ function jo.framework:getItemCount(source, item, meta)
   return 0
 end
 
+--- Retrieves one specific item instance from a player's inventory or a custom inventory
+---@param source integer (The source ID of the player)
+---@param item string (The name of the item)
+---@param selector? table (Optional selector containing `id` and/or `metadata`)
+---@param invId? string (The custom inventory ID. If omitted, the player's inventory is used)
+---@return table|nil (The normalized item instance or `nil` if not found)
+function jo.framework:getItem(source, item, selector, invId)
+  return nil
+end
+
+--- Updates the metadata of one specific item instance (the whole stack) in a player's inventory or a custom inventory
+---@param source integer (The source ID of the player)
+---@param itemId integer (The normalized item ID returned by `jo.framework:getItem()`)
+---@param metadata table (The metadata keys to add or replace. The other keys of the item are kept)
+---@param invId? string (The custom inventory ID. If omitted, the player's inventory is used)
+---@return boolean (Return `true` if the metadata was successfully updated)
+function jo.framework:setItemMetadata(source, itemId, metadata, invId)
+  return false
+end
+
+--- Retrieves all items and weapons from a player's inventory
+---@param source integer (The source ID of the player)
+---@return table (Return the list of items and weapons with structure: <br>`item.id`: *integer* - The item or weapon ID<br>`item.item`: *string* - The item or weapon name<br>`item.amount`: *integer* - The quantity<br>`item.metadata`: *table* - The metadata<br>`item.type`: *string* - `item` or `weapon`)
+function jo.framework:getUserInventoryItems(source)
+  return {}
+end
+
 --- Registers an item as usable and attaches a callback function that executes when the item is used
 ---@param item string (The name of the item)
 ---@param closeAfterUsed? boolean (If the inventory needs to be closed after using the item <br> default:`true`)
@@ -86,6 +113,7 @@ end
 function jo.framework:getItemsFromInventory(invId)
   --[[ item structure
   {
+    id = 0,
     metadata = {},
     amount = 0,
     item = "itemName"

@@ -26,6 +26,88 @@ function jo.framework:getItemCount(source, item, meta)
   return Inventory:getItemCount(source, nil, item, meta) or 0
 end
 
+local function normalizeItem(data)
+  return {
+    -- custom inventory items only have their `crafted_id`
+    id = data.id or data.mainid or data.crafted_id,
+    amount = data.amount or data.count or 0,
+    item = data.name or data.item,
+    metadata = type(data.metadata) == "table" and data.metadata or {}
+  }
+end
+
+local function itemMatchesSelector(item, selector)
+  if not selector then return true end
+  if selector.id ~= nil and tostring(item.id) ~= tostring(selector.id) then return false end
+  if selector.metadata and not table.isEgal(selector.metadata, item.metadata, false) then return false end
+  return true
+end
+
+function jo.framework:getItem(source, item, selector, invId)
+  local invItems
+  if invId then
+    invItems = Inventory:getCustomInventoryItems(invId)
+  else
+    invItems = Inventory:getUserInventoryItems(source)
+  end
+
+  for _, data in pairs(invItems or {}) do
+    local normalizedItem = normalizeItem(data)
+    if normalizedItem.item == item and itemMatchesSelector(normalizedItem, selector) then
+      return normalizedItem
+    end
+  end
+end
+
+function jo.framework:setItemMetadata(source, itemId, metadata, invId)
+  if itemId == nil or type(metadata) ~= "table" then return false end
+  if invId then
+    local current
+    for _, data in pairs(Inventory:getCustomInventoryItems(invId) or {}) do
+      if tostring(data.crafted_id) == tostring(itemId) then
+        current = data
+        break
+      end
+    end
+    if not current then return false end
+    -- VORP replaces the metadata of a custom inventory item: merge it as for the player inventory.
+    -- No amount: VORP keeps the amount of the row, the listed amount can sum several rows.
+    return Inventory:updateCustomInventoryItem(invId, current.crafted_id, table.merge(false, {}, current.metadata, metadata)) == true
+  end
+  local item = Inventory:getItemById(source, itemId)
+  if not item then return false end
+  -- Without the amount, VORP gives the new metadata to only one item of the stack.
+  return Inventory:setItemMetadata(source, itemId, metadata, item.count) == true
+end
+
+function jo.framework:getUserInventoryItems(source)
+  local items = {}
+  local inventoryItems = Inventory:getUserInventoryItems(source) or {}
+  local inventoryWeapons = Inventory:getUserInventoryWeapons(source) or {}
+
+  for _, data in pairs(inventoryItems) do
+    local item = normalizeItem(data)
+    item.type = "item"
+    items[#items + 1] = item
+  end
+
+  for _, weapon in pairs(inventoryWeapons) do
+    items[#items + 1] = {
+      id = weapon.id,
+      amount = 1,
+      item = weapon.name,
+      metadata = {
+        label = weapon.custom_label or weapon.label,
+        custom_desc = weapon.custom_desc,
+        serial_number = weapon.serial_number,
+      },
+      type = "weapon"
+    }
+  end
+
+  return items
+end
+
 function jo.framework:registerUseItem(item, closeAfterUsed, callback)
   if type(closeAfterUsed) == "function" then
     callback = closeAfterUsed
@@ -137,7 +219,8 @@ function jo.framework:addItemInInventory(source, id, item, quantity, metadata)
     }
   }
 
-  return Inventory:addItemsToCustomInventory(id, items, charIdentifier)
+  -- A non-shared custom inventory is cached per player identifier: without it, VORP saves the item in the database but leaves the open inventory unchanged until the cache is reloaded.
+  return Inventory:addItemsToCustomInventory(id, items, charIdentifier, nil, user.data.identifier)
 end
 
 function jo.framework:getItemsFromInventory(invId)
@@ -147,7 +230,7 @@ function jo.framework:getItemsFromInventory(invId)
 
   for i = 1, #invItems do
     items[i] = {
-      id = invItems[i].id,
+      id = invItems[i].id or invItems[i].crafted_id,
       amount = invItems[i].amount,
       item = invItems[i].name,
       metadata = invItems[i].metadata
