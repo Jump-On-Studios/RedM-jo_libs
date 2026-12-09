@@ -48,7 +48,6 @@ local function GetShopItemBaseLayers(hash, metapedType, isMp)
 end
 local function UpdatePedVariation(ped) return InvokeNative(0xCC8CA3E88256E58F, ped, false, true, true, true, false) end
 local function IsPedReadyToRender(...) return InvokeNative(0xA0BC8FAED8CFEB3C, ...) end
-local function IsThisModelAHorse(...) return InvokeNative(0x772A1969F649E902, ...) == 1 end
 local function IsMetaPedUsingComponentCategory(ped, category) return InvokeNative(0xFB4891BD7578CDC1, ped, GetHashFromString(category)) == 1 end
 local function ApplyShopItemToPed(ped, hash, immediatly, isMp, p4)
   return InvokeNative(0xD3A7B003ED343FD9, ped,
@@ -75,9 +74,23 @@ local function refreshPed(ped)
   N_0x704C908E9C405136(ped)
 end
 
+-- Index of the tag list in `categoryTags` of settings.ymt: male 0, female 2, teen 4, animal 6 (odd = debug lists)
+local function getCategoryTagsIndex(ped)
+  local metapedType = GetMetaPedType(ped)
+  if not metapedType or metapedType < 0 or metapedType > 3 then return 0 end -- MPT_NONE: search in maleTags
+  return metapedType * 2
+end
+
 local function GetCategoryOfComponentAtIndex(ped, componentIndex)
-  local pedType = IsThisModelAHorse(GetEntityModel(ped)) and 6 or 0
-  local category = InvokeNative(0x9b90842304c938a7, ped, componentIndex, pedType, Citizen.ResultAsInteger())
+  local categoryTagsIndex = getCategoryTagsIndex(ped)
+  local category = InvokeNative(0x9b90842304c938a7, ped, componentIndex, categoryTagsIndex, Citizen.ResultAsInteger())
+  -- Fall back to maleTags, the list used before
+  if category == 0 and categoryTagsIndex ~= 0 then
+    category = InvokeNative(0x9b90842304c938a7, ped, componentIndex, 0, Citizen.ResultAsInteger())
+  end
+  if category == 0 then
+    dprint("GetCategoryOfComponentAtIndex: no category for the component %d of ped %s (model: %s, metaped type: %s, categoryTags index: %d)", componentIndex, ped, GetEntityModel(ped), GetMetaPedType(ped), categoryTagsIndex)
+  end
   --patch neckerchiefs
   if category == `neckerchiefs` then
     category = `neckwear`
@@ -310,6 +323,9 @@ local function initCachePedComponents(ped)
       local category = GetCategoryOfComponentAtIndex(ped, index)
 
       local hash, wearableState = GetShopItemComponentAtIndex(ped, index)
+      if jo.cache.component.color[ped] and jo.cache.component.color[ped][category] then
+        dprint("initCachePedComponents: the component %d replaces the component %d in the cache, same category %s on ped %s", index, jo.cache.component.color[ped][category].index, category, ped)
+      end
       addCachedComponent(ped, index, category, hash, wearableState, drawable, albedo, normal, material, palette, tint0, tint1, tint2)
     end
   end
@@ -942,6 +958,9 @@ function jo.component.getCategoriesEquiped(ped)
   local numComponent = GetNumComponentsInPed(ped)
   for index = 0, numComponent - 1 do
     local category = GetCategoryOfComponentAtIndex(ped, index)
+    if categories[category] then
+      dprint("getCategoriesEquiped: the component %d replaces the component %d, same category %s on ped %s", index, categories[category].index, category, ped)
+    end
     categories[category] = {
       index = index,
       category = jo.component.getCategoryNameFromHash(category),
@@ -997,6 +1016,9 @@ function jo.component.getComponentsEquiped(ped)
   local numComponent = GetNumComponentsInPed(ped)
   for index = 0, numComponent - 1 do
     local data = getComponentAtIndex(ped, index)
+    if components[data.categoryHash] then
+      dprint("getComponentsEquiped: the component %d replaces the component %d, same category %s on ped %s", index, components[data.categoryHash].index, data.categoryHash, ped)
+    end
     components[data.categoryHash] = data
   end
   return components
