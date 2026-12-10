@@ -465,18 +465,21 @@ end
 
 --- Adds a visual separator to the group on a specified page.
 --- @param page? number (The page number to add the separator to<br> defaults to 1.)
+--- @return PromptClass (The separator: hide or show it with `setVisible`, e.g. when the prompts around it are hidden.)
 function GroupClass:addSeparator(page)
     page = page or 1
     ensurePromptPage(self, page)
 
-    local separator = {
-        type = "separator",
-        visible = true,
-        page = page,
-        position = #self.prompts[page] + 1
-    }
+    -- a prompt object without keys, so that setVisible updates it in the NUI like any prompt
+    local separator = PromptClass:new()
+    separator.type = "separator"
+    separator.groupId = self.id
+    separator.page = page
     table.insert(self.prompts[page], separator)
+    separator.position = #self.prompts[page]
     resendGroupIfVisible(self)
+
+    return separator
 end
 
 local function isForcedHide()
