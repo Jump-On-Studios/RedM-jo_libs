@@ -1253,11 +1253,14 @@ function jo.framework:createUser(source, data, spawnCoordinate, isDead)
     RSGCore.Player.Login(source, false, { cid = data.cid, charinfo = charinfo })
   end
 
-  SetTimeout(5000, function()
+  -- The creation goes through the client and back (emit), rsg-character's checks and the database: be patient, a
+  -- false negative leaves the new character without skin. Late, the player may still have been logged in.
+  SetTimeout(15000, function()
     if newPlayerWaiters[source] ~= waiter then return end
     newPlayerWaiters[source] = nil
-    wprint("createUser: rsg-core did not confirm the player creation in time, continuing anyway")
-    waiter:resolve(false)
+    local loggedIn = RSGCore.Functions.GetPlayer(source) ~= nil
+    wprint(("createUser: rsg-core did not confirm the player creation in time, player logged in: %s"):format(loggedIn))
+    waiter:resolve(loggedIn)
   end)
   local created = Await(waiter)
   if not created then return false end
