@@ -896,11 +896,15 @@ function jo.framework:revertSkinInternal(standard)
   standard.headIndex = nil
   _, reverted.skin_tone = table.find(fromFrameworkToStandard.skin_tone, function(value, i) return value == standard.skinTone end)
   standard.skinTone = nil
+  -- rsg-character only saves numbers in the skin: shop item names become their hash
+  local function toHash(value)
+    return type(value) == "string" and joaat(value) or value
+  end
   reverted.teeth = table.extract(standard, "teethIndex")
-  reverted.teethHash = table.extract(standard, "teethHash")
-  reverted.hair = table.extract(standard, "hair")
+  reverted.teethHash = toHash(table.extract(standard, "teethHash"))
+  reverted.hair = toHash(table.extract(standard, "hair"))
   if standard.model == "mp_male" then
-    reverted.beard = table.extract(standard, "beards_complete")
+    reverted.beard = toHash(table.extract(standard, "beards_complete"))
   end
   reverted.height = revertPercent(table.extract(standard, "bodyScale"))
   reverted.body_waist = table.extract(standard, "bodyWeight")
