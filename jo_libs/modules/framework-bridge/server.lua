@@ -523,6 +523,9 @@ end
 ---@return table (Return skin data with framework-specific keys)
 function jo.framework:revertSkin(standard)
   standard = table.copy(standard or {})
+  --a partial update (one key, the hairdresser) has neither overlays nor expressions: the cores index both
+  standard.overlays = standard.overlays or {}
+  standard.expressions = standard.expressions or {}
   local skin = self:revertSkinInternal(standard)
 
   for key, data in pairs(skin.overlays or {}) do
