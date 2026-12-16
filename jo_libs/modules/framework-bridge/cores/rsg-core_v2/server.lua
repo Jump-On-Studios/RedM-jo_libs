@@ -1240,7 +1240,10 @@ function jo.framework:createUser(source, data, spawnCoordinate, isDead)
   newPlayerWaiters[source] = waiter
   pendingCharacterSelection[source] = true
 
-  if GetResourceState("rsg-multicharacter") == "started" then
+  -- rsg-character 3.x merged rsg-multicharacter and rsg-appearance and kept their event names: it checks the
+  -- creator session it opened, the slot and the identity, logs the player in, then SaveSkin closes the session
+  local rsgCharacter = GetResourceState("rsg-character") == "started"
+  if rsgCharacter or GetResourceState("rsg-multicharacter") == "started" then
     jo.emit.triggerServerWithSource(source, "rsg-multicharacter:server:createCharacter", charinfo)
   else
     RSGCore.Player.Login(source, false, { cid = data.cid, charinfo = charinfo })
@@ -1253,9 +1256,10 @@ function jo.framework:createUser(source, data, spawnCoordinate, isDead)
     waiter:resolve(false)
   end)
   local created = Await(waiter)
+  if not created then return false end
 
-  -- Without the oldplayer argument, rsg-appearance inserts the skin and opens the rsg-spawn UI for a new player
-  jo.emit.triggerServerWithSource(source, "rsg-appearance:server:SaveSkin", data.skin, data.comps)
+  -- Saves the skin and clothes of the new player, gives the routing bucket back and opens the spawn selection
+  jo.emit.triggerServerWithSource(source, rsgCharacter and "rsg-character:server:SaveSkin" or "rsg-appearance:server:SaveSkin", data.skin, data.comps)
   return created
 end
 
