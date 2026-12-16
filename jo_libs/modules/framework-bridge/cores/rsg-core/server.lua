@@ -21,6 +21,13 @@ local fromFrameworkToStandard = {
     mp_female = { [17] = 20, [18] = 22, [19] = 27, [20] = 28 }
   },
   bodies = { 2, 1, 3, 4, 5, 6 },
+  --rsg-appearance stores the morphology and the waist as indexes of these metaped outfits (Data.Appearance)
+  body_size = { -1241887289, 61606861, -369348190, -20262001, 32611963 },
+  body_waist = {
+    -2045421226, -1745814259, -325933489, -1065791927, -844699484, -1273449080, 927185840, 149872391, 399015098,
+    -644349862, 1745919061, 1004225511, 1278600348, 502499352, -2093198664, -1837436619, 1736416063, 2040610690,
+    -1173634986, -867801909, 1960266524,
+  },
   ov_eyebrows = {
     [1] = { id = 0x07844317, standard = { sexe = "m", id = 012 } },
     [2] = { id = 0x0A83CA6E, standard = { sexe = "m", id = 006 } },
@@ -602,21 +609,25 @@ function jo.framework:standardizeSkinInternal(skin)
 
   standard.model = table.extract(skin, "sex") == 2 and "mp_female" or "mp_male"
   standard.bodiesIndex = GetValue(fromFrameworkToStandard.bodies[skin.body_size], skin.body_size)
+  standard.bodyType = fromFrameworkToStandard.body_size[skin.body_size]
   skin.body_size = nil
   standard.eyesIndex = table.extract(skin, "eyes_color")
   local head = GetValue(skin.head, 1)
   skin.head = nil
   standard.headIndex = GetValue(fromFrameworkToStandard.heads[standard.model][math.ceil(head / 6)], math.ceil(head / 6))
   standard.skinTone = fromFrameworkToStandard.skin_tone[table.extract(skin, "skin_tone")]
-  standard.teethIndex = table.extract(skin, "teeth")
-  standard.teethHash = table.extract(skin, "teethHash")
+  --rsg-appearance teeth 1 is TEETH_000
+  local teeth = table.extract(skin, "teeth")
+  standard.teethHash = table.extract(skin, "teethHash") or (teeth and joaat(jo.component.getTeethFromIndex(standard.model, teeth - 1)))
   standard.hair = table.extract(skin, "hair")
   if standard.model == "mp_male" then
     standard.beards_complete = table.extract(skin, "beard")
   end
   standard.bodyScale = self:convertToPercent(table.extract(skin, "height"))
-  standard.bodyWeight = table.extract(skin, "body_waist")
+  standard.bodyWeight = GetValue(fromFrameworkToStandard.body_waist[skin.body_waist], skin.body_waist)
+  skin.body_waist = nil
 
+  --the keys follow the feature hashes of rsg-appearance (data/features.lua), not their names
   standard.expressions = {
     arms = table.extract(skin, "arms_size"),
     calves = table.extract(skin, "calves_size"),
@@ -627,12 +638,12 @@ function jo.framework:standardizeSkinInternal(skin)
     chinDepth = table.extract(skin, "chin_depth"),
     chinHeight = table.extract(skin, "chin_height"),
     chinWidth = table.extract(skin, "chin_width"),
-    earlobes = table.extract(skin, "earlobe_size"),
+    earlobes = table.extract(skin, "ears_size"),
     earsAngle = table.extract(skin, "ears_angle"),
-    earsDepth = table.extract(skin, "eyebrow_depth"),
+    earsDepth = table.extract(skin, "ears_depth"),
     earsHeight = table.extract(skin, "ears_height"),
     earsWidth = table.extract(skin, "ears_width"),
-    eyebrowDepth = table.extract(skin, "face_depth"),
+    eyebrowDepth = table.extract(skin, "eyebrow_depth"),
     eyebrowHeight = table.extract(skin, "eyebrow_height"),
     eyebrowWidth = table.extract(skin, "eyebrow_width"),
     eyelidHeight = table.extract(skin, "eyelid_height"),
@@ -657,14 +668,14 @@ function jo.framework:standardizeSkinInternal(skin)
     mouthConerLeftHeight = table.extract(skin, "mouth_corner_left_height"),
     mouthConerLeftLipsDistance = table.extract(skin, "mouth_corner_left_lips_distance"),
     mouthConerLeftWidth = table.extract(skin, "mouth_corner_left_width"),
-    mouthConerRightDepth = table.extract(skin, "mouth_corner_right_depth"),
-    mouthConerRightHeight = table.extract(skin, "mouth_corner_right_height"),
-    mouthConerRightLipsDistance = table.extract(skin, "mouth_corner_right_lips_distance"),
-    mouthConerRightWidth = table.extract(skin, "mouth_corner_right_width"),
+    mouthConerRightDepth = table.extract(skin, "mouth_corner_right_lips_distance"),
+    mouthConerRightHeight = table.extract(skin, "mouth_corner_right_depth"),
+    mouthConerRightLipsDistance = table.extract(skin, "mouth_corner_right_width"),
+    mouthConerRightWidth = table.extract(skin, "mouth_corner_right_height"),
     mouthDepth = table.extract(skin, "mouth_depth"),
     mouthWidth = table.extract(skin, "mouth_width"),
-    mouthX = table.extract(skin, "mouth_x_pos"),
-    mouthY = table.extract(skin, "mouth_y_pos"),
+    mouthX = table.extract(skin, "mouth_y_pos"),
+    mouthY = table.extract(skin, "mouth_x_pos"),
     neckDepth = table.extract(skin, "neck_depth"),
     neckWidth = table.extract(skin, "neck_width"),
     noseAngle = table.extract(skin, "nose_angle"),
@@ -682,6 +693,12 @@ function jo.framework:standardizeSkinInternal(skin)
     upperLipWidth = table.extract(skin, "upper_lip_width"),
     waist = table.extract(skin, "waist_width"),
   }
+  table.extract(skin, "face_depth")    --Same hash than eyebrow_width
+  table.extract(skin, "forehead_size") --Same hash than eyebrow_height
+  --rsg-appearance stores percents: 1 is 1 %, which convertToPercent would read as 100 %
+  for key, value in pairs(standard.expressions) do
+    standard.expressions[key] = tonumber(value) and tonumber(value) / 100
+  end
 
   standard.overlays = {}
   standard.overlays.ageing = skin.ageing_t and {
@@ -853,26 +870,52 @@ function jo.framework:revertSkinInternal(standard)
 
   local function revertPercent(value)
     if not value then return nil end
-    return math.ceil((value) * 100)
+    return math.floor(value * 100 + 0.5)
   end
 
-  reverted.sex = standard.model == "mp_female" and 2 or 1
+  --a partial update (one key, the hairdresser) has no model: the sex is left as saved
+  reverted.sex = standard.model and (standard.model == "mp_female" and 2 or 1)
   _, reverted.body_size = table.find(fromFrameworkToStandard.bodies, function(value) return value == standard.bodiesIndex end)
   standard.bodiesIndex = nil
+  --the morphology chooses the bodies in rsg-appearance: it wins over bodiesIndex
+  local bodyType = table.extract(standard, "bodyType")
+  local _, bodySize = table.find(fromFrameworkToStandard.body_size, function(value) return value == math.toSigned(bodyType or 0) end)
+  reverted.body_size = GetValue(bodySize, reverted.body_size)
   reverted.eyes_color = table.extract(standard, "eyesIndex")
-  _, reverted.head = table.find(fromFrameworkToStandard.heads[standard.model], function(value) return value == standard.headIndex end)
-  reverted.head = GetValue(reverted.head, standard.headIndex) * 6
+  if standard.headIndex then
+    _, reverted.head = table.find(fromFrameworkToStandard.heads[standard.model] or {}, function(value) return value == standard.headIndex end)
+    reverted.head = GetValue(reverted.head, standard.headIndex) * 6
+  end
   standard.headIndex = nil
   _, reverted.skin_tone = table.find(fromFrameworkToStandard.skin_tone, function(value, i) return value == standard.skinTone end)
   standard.skinTone = nil
-  reverted.teeth = table.extract(standard, "teethIndex")
-  reverted.teethHash = table.extract(standard, "teethHash")
-  reverted.hair = table.extract(standard, "hair")
-  if standard.model == "mp_male" then
-    reverted.beard = table.extract(standard, "beards_complete")
+  --jo_libs teeth index i is TEETH_00i, rsg-appearance teeth i + 1
+  local teethIndex = table.extract(standard, "teethIndex")
+  reverted.teeth = teethIndex and teethIndex + 1
+  local teethHash = table.extract(standard, "teethHash")
+  teethHash = type(teethHash) == "string" and joaat(teethHash) or teethHash
+  --a partial update has no model: teeth hashes differ by sex, both lists can be searched
+  local teethModels = standard.model and { standard.model } or { "mp_male", "mp_female" }
+  for m = 1, #teethModels do
+    for index = 0, 6 do
+      if teethHash and math.toSigned(teethHash) == math.toSigned(joaat(jo.component.getTeethFromIndex(teethModels[m], index))) then
+        reverted.teeth = index + 1
+      end
+    end
+  end
+  -- rsg-appearance reads hair and beard hashes as numbers (tonumber): shop item names become their hash
+  local function toHash(value)
+    return type(value) == "string" and joaat(value) or value
+  end
+  reverted.hair = toHash(table.extract(standard, "hair"))
+  --without a model (partial update) the beard is kept: women have none to send
+  if standard.model ~= "mp_female" then
+    reverted.beard = toHash(table.extract(standard, "beards_complete"))
   end
   reverted.height = revertPercent(table.extract(standard, "bodyScale"))
-  reverted.body_waist = table.extract(standard, "bodyWeight")
+  local bodyWeight = table.extract(standard, "bodyWeight")
+  local _, bodyWaist = table.find(fromFrameworkToStandard.body_waist, function(value) return value == math.toSigned(bodyWeight or 0) end)
+  reverted.body_waist = GetValue(bodyWaist, bodyWeight)
   standard.model = nil
 
   reverted.arms_size = revertPercent(table.extract(standard.expressions, "arms"))
@@ -884,12 +927,12 @@ function jo.framework:revertSkinInternal(standard)
   reverted.chin_depth = revertPercent(table.extract(standard.expressions, "chinDepth"))
   reverted.chin_height = revertPercent(table.extract(standard.expressions, "chinHeight"))
   reverted.chin_width = revertPercent(table.extract(standard.expressions, "chinWidth"))
-  reverted.earlobe_size = revertPercent(table.extract(standard.expressions, "earlobes"))
+  reverted.ears_size = revertPercent(table.extract(standard.expressions, "earlobes"))
   reverted.ears_angle = revertPercent(table.extract(standard.expressions, "earsAngle"))
-  reverted.eyebrow_depth = revertPercent(table.extract(standard.expressions, "earsDepth"))
+  reverted.ears_depth = revertPercent(table.extract(standard.expressions, "earsDepth"))
   reverted.ears_height = revertPercent(table.extract(standard.expressions, "earsHeight"))
   reverted.ears_width = revertPercent(table.extract(standard.expressions, "earsWidth"))
-  reverted.face_depth = revertPercent(table.extract(standard.expressions, "eyebrowDepth"))
+  reverted.eyebrow_depth = revertPercent(table.extract(standard.expressions, "eyebrowDepth"))
   reverted.eyebrow_height = revertPercent(table.extract(standard.expressions, "eyebrowHeight"))
   reverted.eyebrow_width = revertPercent(table.extract(standard.expressions, "eyebrowWidth"))
   reverted.eyelid_height = revertPercent(table.extract(standard.expressions, "eyelidHeight"))
@@ -914,14 +957,14 @@ function jo.framework:revertSkinInternal(standard)
   reverted.mouth_corner_left_height = revertPercent(table.extract(standard.expressions, "mouthConerLeftHeight"))
   reverted.mouth_corner_left_lips_distance = revertPercent(table.extract(standard.expressions, "mouthConerLeftLipsDistance"))
   reverted.mouth_corner_left_width = revertPercent(table.extract(standard.expressions, "mouthConerLeftWidth"))
-  reverted.mouth_corner_right_depth = revertPercent(table.extract(standard.expressions, "mouthConerRightDepth"))
-  reverted.mouth_corner_right_height = revertPercent(table.extract(standard.expressions, "mouthConerRightHeight"))
-  reverted.mouth_corner_right_lips_distance = revertPercent(table.extract(standard.expressions, "mouthConerRightLipsDistance"))
-  reverted.mouth_corner_right_width = revertPercent(table.extract(standard.expressions, "mouthConerRightWidth"))
+  reverted.mouth_corner_right_depth = revertPercent(table.extract(standard.expressions, "mouthConerRightHeight"))
+  reverted.mouth_corner_right_height = revertPercent(table.extract(standard.expressions, "mouthConerRightWidth"))
+  reverted.mouth_corner_right_lips_distance = revertPercent(table.extract(standard.expressions, "mouthConerRightDepth"))
+  reverted.mouth_corner_right_width = revertPercent(table.extract(standard.expressions, "mouthConerRightLipsDistance"))
   reverted.mouth_depth = revertPercent(table.extract(standard.expressions, "mouthDepth"))
   reverted.mouth_width = revertPercent(table.extract(standard.expressions, "mouthWidth"))
-  reverted.mouth_x_pos = revertPercent(table.extract(standard.expressions, "mouthX"))
-  reverted.mouth_y_pos = revertPercent(table.extract(standard.expressions, "mouthY"))
+  reverted.mouth_x_pos = revertPercent(table.extract(standard.expressions, "mouthY"))
+  reverted.mouth_y_pos = revertPercent(table.extract(standard.expressions, "mouthX"))
   reverted.neck_depth = revertPercent(table.extract(standard.expressions, "neckDepth"))
   reverted.neck_width = revertPercent(table.extract(standard.expressions, "neckWidth"))
   reverted.nose_angle = revertPercent(table.extract(standard.expressions, "noseAngle"))
@@ -1190,6 +1233,7 @@ end
 ---@param data table (The data of the user)
 ---@param spawnCoordinate vector4 (Unused on RSG: rsg-spawn handles the spawn of new characters)
 ---@param isDead boolean (Unused on RSG: rsg-spawn revives new characters)
+---@return boolean created (`true` once rsg-core logged the new player in)
 function jo.framework:createUser(source, data, spawnCoordinate, isDead)
   data = GetValue(data, {})
   data.skin = self:revertSkin(data.skin)
@@ -1206,6 +1250,8 @@ function jo.framework:createUser(source, data, spawnCoordinate, isDead)
   }
 
   local waiter = promise.new()
+  --a second creation for the same player answers the first one instead of leaving it waiting
+  if newPlayerWaiters[source] then newPlayerWaiters[source]:resolve(false) end
   newPlayerWaiters[source] = waiter
   pendingCharacterSelection[source] = true
 
@@ -1215,13 +1261,21 @@ function jo.framework:createUser(source, data, spawnCoordinate, isDead)
     RSGCore.Player.Login(source, false, { cid = data.cid, charinfo = charinfo })
   end
 
-  SetTimeout(5000, function()
+  -- The creation goes through the client and back (emit) and the database: be patient, a false negative leaves the
+  -- new character without skin. Late, the player may still have been logged in.
+  SetTimeout(15000, function()
     if newPlayerWaiters[source] ~= waiter then return end
     newPlayerWaiters[source] = nil
-    wprint("createUser: rsg-core did not confirm the player creation in time, continuing anyway")
-    waiter:resolve(false)
+    local loggedIn = RSGCore.Functions.GetPlayer(source) ~= nil
+    wprint(("createUser: rsg-core did not confirm the player creation in time, player logged in: %s"):format(loggedIn))
+    waiter:resolve(loggedIn)
   end)
   local created = Await(waiter)
+  if not created then
+    --a newer createUser of this player may be pending: its flag stays
+    if not newPlayerWaiters[source] then pendingCharacterSelection[source] = nil end
+    return false
+  end
 
   -- Without the oldplayer argument, rsg-appearance inserts the skin and opens the rsg-spawn UI for a new player
   jo.emit.triggerServerWithSource(source, "rsg-appearance:server:SaveSkin", data.skin, data.comps)
@@ -1251,6 +1305,7 @@ RegisterNetEvent("RSGCore:Server:OnPlayerLoaded", function()
   ExecCharacterSelectedCallback(source, pendingCharacterSelection[source])
 end)
 
-AddEventHandler("playerDropped", function(source)
+AddEventHandler("playerDropped", function()
+  --the argument is the drop reason: the player is the global source
   pendingCharacterSelection[source] = nil
 end)
