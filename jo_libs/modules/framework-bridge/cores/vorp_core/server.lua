@@ -336,6 +336,12 @@ end
 
 -- Waiters resolved once vorp_core has inserted the new character in DB and set it as the used character
 local newCharacterWaiters = {}
+--players whose character is being created by createUser: their selection is reported once, as new
+local creatingCharacter = {}
+
+AddEventHandler("playerDropped", function()
+  creatingCharacter[source] = nil
+end)
 
 AddEventHandler("vorp:SelectedCharacter", function(source, _character)
   local waiter = newCharacterWaiters[source]
@@ -351,7 +357,7 @@ end)
 ---@param data table (The data of the user)
 ---@param spawnCoordinate vector4 (The spawn coordinate of the user)
 ---@param isDead boolean (Whether the user is dead)
----@return promise.promise waiter (A promise that resolves when the character is created)
+---@return boolean created (`true` once vorp_core confirmed the creation, `false` after 5 s without confirmation)
 function jo.framework:createUser(source, data, spawnCoordinate, isDead)
   isDead = GetValue(isDead, false)
   spawnCoordinate = GetValue(spawnCoordinate, vec4(2537.684, -1278.066, 49.218, 42.520))
@@ -373,7 +379,10 @@ function jo.framework:createUser(source, data, spawnCoordinate, isDead)
     nickname = GetValue(data.nickname, "")
   }
   local waiter = promise.new()
+  --a second creation for the same player answers the first one instead of leaving it waiting
+  if newCharacterWaiters[source] then newCharacterWaiters[source]:resolve(false) end
   newCharacterWaiters[source] = waiter
+  creatingCharacter[source] = true
   Core.getUser(source).addCharacter(convertData)
   SetTimeout(5000, function()
     if newCharacterWaiters[source] ~= waiter then return end
@@ -389,13 +398,15 @@ function jo.framework:createUser(source, data, spawnCoordinate, isDead)
   return created
 end
 
--- Existing character event
+-- Existing character event (vorp_core also fires it for a character createUser just added: reported by vorp_NewCharacter)
 AddEventHandler("vorp:SelectedCharacter", function(source)
+  if creatingCharacter[source] then return end
   ExecCharacterSelectedCallback(source, false)
 end)
 
--- New character event
-RegisterNetEvent("vorp_NewCharacter", function(source)
+-- New character event (server only: fired by createUser and vorp_character, never by a client)
+AddEventHandler("vorp_NewCharacter", function(source)
+  creatingCharacter[source] = nil
   ExecCharacterSelectedCallback(source, true)
 end)
 
@@ -611,10 +622,11 @@ function jo.framework:standardizeSkinInternal(skin)
     mouthConerLeftHeight = table.extract(skin, "MouthCLH"),
     mouthConerLeftLipsDistance = table.extract(skin, "MouthCLLD"),
     mouthConerLeftWidth = table.extract(skin, "MouthCLW"),
-    mouthConerRightDepth = table.extract(skin, "MouthCRD"),
-    mouthConerRightHeight = table.extract(skin, "MouthCRH"),
-    mouthConerRightLipsDistance = table.extract(skin, "MouthCRLD"),
-    mouthConerRightWidth = table.extract(skin, "MouthCRW"),
+    --the right corner keys follow the feature hashes of vorp_character, not their names
+    mouthConerRightDepth = table.extract(skin, "MouthCRLD"),
+    mouthConerRightHeight = table.extract(skin, "MouthCRD"),
+    mouthConerRightLipsDistance = table.extract(skin, "MouthCRW"),
+    mouthConerRightWidth = table.extract(skin, "MouthCRH"),
     mouthDepth = table.extract(skin, "MouthD"),
     mouthWidth = table.extract(skin, "MouthW"),
     mouthX = table.extract(skin, "MouthX"),
@@ -853,6 +865,32 @@ function jo.framework:revertSkinInternal(standard)
     return GetValue(value, 0) + 1
   end
 
+  --VORP stores hashes: the index form (headIndex, bodiesIndex, skinTone, eyesIndex, teethIndex) is converted
+  --when no hash is given. Only with a model: a partial update (one key) must not invent a head or a body
+  local model = standard.model
+  local headIndex = table.extract(standard, "headIndex")
+  local bodiesIndex = table.extract(standard, "bodiesIndex")
+  local skinTone = table.extract(standard, "skinTone")
+  local eyesIndex = table.extract(standard, "eyesIndex")
+  local teethIndex = table.extract(standard, "teethIndex")
+  if model then
+    if not standard.headHash and (headIndex or skinTone) then
+      standard.headHash = joaat(jo.component.getHeadFromSkinTone(model, headIndex, skinTone))
+    end
+    if not standard.bodyUpperHash and (bodiesIndex or skinTone) then
+      standard.bodyUpperHash = joaat(jo.component.getBodiesUpperFromSkinTone(model, bodiesIndex, skinTone))
+    end
+    if not standard.bodyLowerHash and (bodiesIndex or skinTone) then
+      standard.bodyLowerHash = joaat(jo.component.getBodiesLowerFromSkinTone(model, bodiesIndex, skinTone))
+    end
+    if not standard.eyesHash and eyesIndex then
+      standard.eyesHash = joaat(jo.component.getEyesFromIndex(model, eyesIndex))
+    end
+    if not standard.teethHash and teethIndex then
+      standard.teethHash = joaat(jo.component.getTeethFromIndex(model, teethIndex))
+    end
+  end
+
   reverted.sex = table.extract(standard, "model")
   reverted.HeadType = table.extract(standard, "headHash")
   reverted.Torso = standard.bodyUpperHash
@@ -862,9 +900,13 @@ function jo.framework:revertSkinInternal(standard)
   reverted.LegsType = standard.bodyLowerHash
   standard.bodyLowerHash = nil
   reverted.Eyes = table.extract(standard, "eyesHash")
-  reverted.Teeth = table.extract(standard, "teethHash")
-  reverted.Hair = self:extractComponentHashIfAlone(table.extract(standard, "hair"))
-  reverted.Beard = self:extractComponentHashIfAlone(table.extract(standard, "beards_complete"))
+  --vorp_character applies these as numbers (ApplyShopItemToPed): shop item names become their hash
+  local function toHash(value)
+    return type(value) == "string" and joaat(value) or value
+  end
+  reverted.Teeth = toHash(table.extract(standard, "teethHash"))
+  reverted.Hair = toHash(self:extractComponentHashIfAlone(table.extract(standard, "hair")))
+  reverted.Beard = toHash(self:extractComponentHashIfAlone(table.extract(standard, "beards_complete")))
   reverted.Body = table.extract(standard, "bodyType")
   reverted.Waist = table.extract(standard, "bodyWeight")
   reverted.Scale = table.extract(standard, "bodyScale")
@@ -908,10 +950,10 @@ function jo.framework:revertSkinInternal(standard)
   reverted.MouthCLH = table.extract(standard.expressions, "mouthConerLeftHeight")
   reverted.MouthCLLD = table.extract(standard.expressions, "mouthConerLeftLipsDistance")
   reverted.MouthCLW = table.extract(standard.expressions, "mouthConerLeftWidth")
-  reverted.MouthCRD = table.extract(standard.expressions, "mouthConerRightDepth")
-  reverted.MouthCRH = table.extract(standard.expressions, "mouthConerRightHeight")
-  reverted.MouthCRLD = table.extract(standard.expressions, "mouthConerRightLipsDistance")
-  reverted.MouthCRW = table.extract(standard.expressions, "mouthConerRightWidth")
+  reverted.MouthCRD = table.extract(standard.expressions, "mouthConerRightHeight")
+  reverted.MouthCRH = table.extract(standard.expressions, "mouthConerRightWidth")
+  reverted.MouthCRLD = table.extract(standard.expressions, "mouthConerRightDepth")
+  reverted.MouthCRW = table.extract(standard.expressions, "mouthConerRightLipsDistance")
   reverted.MouthD = table.extract(standard.expressions, "mouthDepth")
   reverted.MouthW = table.extract(standard.expressions, "mouthWidth")
   reverted.MouthX = table.extract(standard.expressions, "mouthX")
