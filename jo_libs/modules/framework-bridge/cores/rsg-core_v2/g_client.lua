@@ -29,6 +29,8 @@ RegisterNetEvent("jo_libs:client:rsg:applyOverlays", function(netId, overlays)
   if not jo.isModuleLoaded("pedTexture", false) or not jo.isModuleLoaded("component", false) then return end
   local ped = NetToPed(netId)
   if not DoesEntityExist(ped) then return end
+  --painted by rsg-character alone: a later refresh must not paint the face of the previous character
+  if not overlays then return jo.pedTexture.forget(ped, "heads") end
   jo.component.waitPedLoaded(ped)
   jo.pedTexture.overwriteBodyPart(ped, "heads", overlays, true)
 end)

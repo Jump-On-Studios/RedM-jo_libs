@@ -440,6 +440,8 @@ local function updateAllPedTexture(ped, category)
       return IsPedReadyToRender(ped)
     end)
     dprint(("Ped ready in %.4fms"):format(GetNumberOfMicrosecondsSinceLastCall() / 1000))
+    --forgotten while this repaint was waiting (jo.pedTexture.forget): the face belongs to another character now
+    if not pedsTextures[ped] or not pedsTextures[ped][category] then return dprint("Category forgotten, nothing to paint") end
     if pedsTextures[ped][category].textureId ~= nil then
       ClearPedTexture(pedsTextures[ped][category].textureId)
       dprint("Old texture cleared")
@@ -597,6 +599,15 @@ function jo.pedTexture.refreshNow(ped)
   if delays["updatePedTexture" .. ped]:execute() then
     dprint("No texture to apply for this ped", ped)
   end
+end
+
+--- A function to forget the layers of a body part without touching the ped (its texture was painted by someone else)
+---@param ped integer (The entity ID)
+---@param category string (The category of the texture)
+function jo.pedTexture.forget(ped, category)
+  pedsTextures[ped] = pedsTextures[ped] or Entity(ped).state["jo_pedTexture"] or {}
+  pedsTextures[ped][category] = nil
+  Entity(ped).state:set("jo_pedTexture", pedsTextures[ped])
 end
 
 --- A function to overwrite all the layers of a body part
