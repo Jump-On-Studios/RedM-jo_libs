@@ -447,8 +447,16 @@ local function updateAllPedTexture(ped, category)
     local index = GetComponentIndexByCategory(ped, category)
     local _, albedo, normal, material = GetMetaPedAssetGuids(ped, index)
     if albedo == 0 then
+      --the head component was just applied (skin reloaded): its asset is not there yet, try again as for an invalid texture
       dprint("Impossible to get the ped albedo")
-      return
+      currentUpdate += 1
+      if currentUpdate > maxForceUpdate then
+        dprint("Impossible to apply the ped Texture. Max try attempts", currentUpdate)
+        return
+      end
+      Wait(200)
+      dprint("Restart the updateAllPedTexture() function")
+      return updateAllPedTexture(ped, category)
     end
     local textureId = RequestTexture(albedo, normal, material)
 
