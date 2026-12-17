@@ -109,7 +109,7 @@ local fromFrameworkToStandard = {
     [16] = { id = 0xCAACFD56, standard = { id = 014 } },
     [17] = { id = 0xB9675ACB, standard = { id = 015 } },
     [18] = { id = 0x3C2CE03C, standard = { id = 016 } },
-    [19] = { id = 0xF2D64D90, standard = { id = 016 } },
+    [19] = { id = 0xF2D64D90, standard = { id = 017 } },
     [20] = { id = 0xE389AEF7, standard = { id = 018 } },
     [21] = { id = 0x89317A44, standard = { id = 019 } },
     [22] = { id = 0x64B3347C, standard = { id = 020 } },
@@ -731,24 +731,30 @@ function jo.framework:standardizeSkinInternal(skin)
     standard.expressions[key] = tonumber(value) and tonumber(value) / 100
   end
 
+  --rsg-character stores the opacities in percents too
+  local function fromPercent(value)
+    --a layer without opacity is not painted by rsg-character
+    return tonumber(value) and tonumber(value) / 100 or 0
+  end
+
   standard.overlays = {}
   standard.overlays.ageing = skin.ageing_t and {
     id = getStandardValuefromFramework("ov_ageing", skin.ageing_t)?.id or 0,
-    opacity = self:convertToPercent(skin.ageing_op)
+    opacity = fromPercent(skin.ageing_op)
   }
   skin.ageing_t = nil
   skin.ageing_op = nil
 
   standard.overlays.hair = skin.hair_t and {
     id = skin.hair_t,
-    opacity = self:convertToPercent(skin.hair_op)
+    opacity = fromPercent(skin.hair_op)
   }
   skin.hair_t = nil
   skin.hair_op = nil
 
   standard.overlays.beard = skin.beardstabble_t and {
     id = skin.beardstabble_t,
-    opacity = self:convertToPercent(skin.beardstabble_op)
+    opacity = fromPercent(skin.beardstabble_op)
   }
   skin.beardstabble_t = nil
   skin.beardstabble_op = nil
@@ -757,7 +763,7 @@ function jo.framework:standardizeSkinInternal(skin)
     id = getStandardValuefromFramework("ov_blush", skin.blush_t)?.id or 0,
     palette = getStandardValuefromFramework("ov_palette", skin.blush_id)?.palette or skin.blush_id,
     tint0 = skin.blush_c1,
-    opacity = self:convertToPercent(skin.blush_op)
+    opacity = fromPercent(skin.blush_op)
   }
   skin.blush_t = nil
   skin.blush_id = nil
@@ -771,7 +777,7 @@ function jo.framework:standardizeSkinInternal(skin)
       sexe = standardEyebrow?.sexe or "m",
       palette = getStandardValuefromFramework("ov_palette", skin.eyebrows_id)?.palette or skin.eyebrows_id,
       tint0 = skin.eyebrows_c1,
-      opacity = self:convertToPercent(skin.eyebrows_op)
+      opacity = fromPercent(skin.eyebrows_op)
     }
   end)()
   skin.eyebrows_t = nil
@@ -784,7 +790,7 @@ function jo.framework:standardizeSkinInternal(skin)
     sheetGrid = skin.eyeliners_t,
     palette = getStandardValuefromFramework("ov_palette", skin.eyeliners_id)?.palette or skin.eyeliners_id,
     tint0 = skin.eyeliners_c1,
-    opacity = self:convertToPercent(skin.eyeliners_op)
+    opacity = fromPercent(skin.eyeliners_op)
   }
   skin.eyeliners_t = nil
   skin.eyeliners_id = nil
@@ -796,16 +802,20 @@ function jo.framework:standardizeSkinInternal(skin)
     sheetGrid = skin.shadows_t,
     palette = getStandardValuefromFramework("ov_palette", skin.shadows_id)?.palette or skin.shadows_id,
     tint0 = skin.shadows_c1,
-    opacity = self:convertToPercent(skin.shadows_op)
+    tint1 = skin.shadows_c2,
+    tint2 = skin.shadows_c3,
+    opacity = fromPercent(skin.shadows_op)
   }
   skin.shadows_t = nil
   skin.shadows_id = nil
   skin.shadows_c1 = nil
+  skin.shadows_c2 = nil
+  skin.shadows_c3 = nil
   skin.shadows_op = nil
 
   standard.overlays.freckles = skin.freckles_t and {
     id = getStandardValuefromFramework("ov_freckles", skin.freckles_t)?.id or 0,
-    opacity = self:convertToPercent(skin.freckles_op)
+    opacity = fromPercent(skin.freckles_op)
   }
   skin.freckles_t = nil
   skin.freckles_op = nil
@@ -816,52 +826,62 @@ function jo.framework:standardizeSkinInternal(skin)
     palette = getStandardValuefromFramework("ov_palette", skin.lipsticks_id)?.palette or skin.lipsticks_id,
     tint0 = skin.lipsticks_c1,
     tint1 = skin.lipsticks_c2,
-    opacity = self:convertToPercent(skin.lipsticks_op)
+    tint2 = skin.lipsticks_c3,
+    opacity = fromPercent(skin.lipsticks_op)
   }
   skin.lipsticks_t = nil
   skin.lipsticks_id = nil
   skin.lipsticks_c1 = nil
   skin.lipsticks_c2 = nil
+  skin.lipsticks_c3 = nil
   skin.lipsticks_op = nil
 
   standard.overlays.moles = skin.moles_t and {
     id = getStandardValuefromFramework("ov_moles", skin.moles_t)?.id or 0,
-    opacity = self:convertToPercent(skin.moles_op)
+    opacity = fromPercent(skin.moles_op)
   }
   skin.moles_t = nil
   skin.moles_op = nil
 
   standard.overlays.scar = skin.scars_t and {
     id = getStandardValuefromFramework("ov_scars", skin.scars_t)?.id or 0,
-    opacity = self:convertToPercent(skin.scars_op)
+    opacity = fromPercent(skin.scars_op)
   }
   skin.scars_t = nil
   skin.scars_op = nil
+  --the scars after the first are kept in `overlays`: one list, the first scar ahead
+  local otherScars = skin.overlays and table.type(skin.overlays.scar) == "array" and table.extract(skin.overlays, "scar")
+  if otherScars then
+    standard.overlays.scar = { standard.overlays.scar }
+    for i = 1, #otherScars do
+      table.insert(standard.overlays.scar, otherScars[i])
+    end
+  end
 
   standard.overlays.spots = skin.spots_t and {
     id = getStandardValuefromFramework("ov_spots", skin.spots_t)?.id or 0,
-    opacity = self:convertToPercent(skin.spots_op)
+    opacity = fromPercent(skin.spots_op)
   }
   skin.spots_t = nil
   skin.spots_op = nil
 
   standard.overlays.acne = skin.acne_t and {
     id = getStandardValuefromFramework("ov_acne", skin.acne_t)?.id or 0,
-    opacity = self:convertToPercent(skin.acne_op)
+    opacity = fromPercent(skin.acne_op)
   }
   skin.acne_t = nil
   skin.acne_op = nil
 
   standard.overlays.complex = skin.complex_t and {
     id = getStandardValuefromFramework("ov_complex", skin.complex_t)?.id or 0,
-    opacity = self:convertToPercent(skin.complex_op)
+    opacity = fromPercent(skin.complex_op)
   }
   skin.complex_t = nil
   skin.complex_op = nil
 
   standard.overlays.disc = skin.disc_t and {
     id = getStandardValuefromFramework("ov_disc", skin.disc_t)?.id or 0,
-    opacity = self:convertToPercent(skin.disc_op)
+    opacity = fromPercent(skin.disc_op)
   }
   skin.disc_t = nil
   skin.disc_op = nil
@@ -871,11 +891,15 @@ function jo.framework:standardizeSkinInternal(skin)
     palette = getStandardValuefromFramework("ov_palette", skin.foundation_id)?.palette or skin.foundation_id,
     tint0 = skin.foundation_c1,
     tint1 = skin.foundation_c2,
-    opacity = self:convertToPercent(skin.foundation_op)
+    tint2 = skin.foundation_c3,
+    sheetGrid = skin.foundation_t,
+    opacity = fromPercent(skin.foundation_op)
   }
   skin.foundation_id = nil
   skin.foundation_c1 = nil
   skin.foundation_c2 = nil
+  skin.foundation_c3 = nil
+  skin.foundation_t = nil
   skin.foundation_op = nil
 
   -- WORK
@@ -897,6 +921,13 @@ function jo.framework:revertSkinInternal(standard)
 
   local function increase(value)
     return GetValue(value, 0) + 1
+  end
+
+  --the `ov_palette` row of a layer palette; with none, the one jo.pedTexture paints face layers with
+  local function getPaletteId(layer)
+    local palette = layer.palette or "metaped_tint_makeup"
+    local _, id = getFrameworkValueFromStandard("ov_palette", { palette = palette })
+    return id or palette
   end
 
   local function revertPercent(value)
@@ -1037,8 +1068,7 @@ function jo.framework:revertSkinInternal(standard)
     local _, id = getFrameworkValueFromStandard("ov_blush", standard.overlays.blush)
     if id then
       reverted.blush_t = id
-      local _, palette_id = getFrameworkValueFromStandard("ov_palette", standard.overlays.blush)
-      reverted.blush_id = palette_id or standard.overlays.blush.palette
+      reverted.blush_id = getPaletteId(standard.overlays.blush)
       reverted.blush_c1 = standard.overlays.blush.tint0
       reverted.blush_op = revertPercent(standard.overlays.blush.opacity)
       standard.overlays.blush.id = nil
@@ -1051,8 +1081,7 @@ function jo.framework:revertSkinInternal(standard)
     local _, id = getFrameworkValueFromStandard("ov_eyebrows", standard.overlays.eyebrow)
     if id then
       reverted.eyebrows_t = id
-      local _, palette_id = getFrameworkValueFromStandard("ov_palette", standard.overlays.eyebrow)
-      reverted.eyebrows_id = palette_id or standard.overlays.eyebrow.palette
+      reverted.eyebrows_id = getPaletteId(standard.overlays.eyebrow)
       reverted.eyebrows_c1 = standard.overlays.eyebrow.tint0
       reverted.eyebrows_op = revertPercent(standard.overlays.eyebrow.opacity)
       standard.overlays.eyebrow.id = nil
@@ -1064,8 +1093,7 @@ function jo.framework:revertSkinInternal(standard)
   end
   if standard.overlays.eyeliner then
     reverted.eyeliners_t = standard.overlays.eyeliner.sheetGrid
-    local _, palette_id = getFrameworkValueFromStandard("ov_palette", standard.overlays.eyeliner)
-    reverted.eyeliners_id = palette_id or standard.overlays.eyeliner.palette
+    reverted.eyeliners_id = getPaletteId(standard.overlays.eyeliner)
     reverted.eyeliners_c1 = standard.overlays.eyeliner.tint0
     reverted.eyeliners_op = revertPercent(standard.overlays.eyeliner.opacity)
     standard.overlays.eyeliner.sheetGrid = nil
@@ -1075,8 +1103,7 @@ function jo.framework:revertSkinInternal(standard)
   end
   if standard.overlays.eyeshadow then
     reverted.shadows_t = standard.overlays.eyeshadow.sheetGrid
-    local _, palette_id = getFrameworkValueFromStandard("ov_palette", standard.overlays.eyeshadow)
-    reverted.shadows_id = palette_id or standard.overlays.eyeshadow.palette
+    reverted.shadows_id = getPaletteId(standard.overlays.eyeshadow)
     reverted.shadows_c1 = standard.overlays.eyeshadow.tint0
     reverted.shadows_c2 = standard.overlays.eyeshadow.tint1
     reverted.shadows_c3 = standard.overlays.eyeshadow.tint2
@@ -1099,8 +1126,7 @@ function jo.framework:revertSkinInternal(standard)
   end
   if standard.overlays.lipstick then
     reverted.lipsticks_t = standard.overlays.lipstick.sheetGrid
-    local _, palette_id = getFrameworkValueFromStandard("ov_palette", standard.overlays.lipstick)
-    reverted.lipsticks_id = palette_id or standard.overlays.lipstick.palette
+    reverted.lipsticks_id = getPaletteId(standard.overlays.lipstick)
     reverted.lipsticks_c1 = standard.overlays.lipstick.tint0
     reverted.lipsticks_c2 = standard.overlays.lipstick.tint1
     reverted.lipsticks_c3 = standard.overlays.lipstick.tint2
@@ -1114,8 +1140,7 @@ function jo.framework:revertSkinInternal(standard)
   end
   if standard.overlays.foundation then
     reverted.foundation_t = standard.overlays.foundation.sheetGrid
-    local _, palette_id = getFrameworkValueFromStandard("ov_palette", standard.overlays.foundation)
-    reverted.foundation_id = palette_id or standard.overlays.foundation.palette
+    reverted.foundation_id = getPaletteId(standard.overlays.foundation)
     reverted.foundation_c1 = standard.overlays.foundation.tint0
     reverted.foundation_c2 = standard.overlays.foundation.tint1
     reverted.foundation_c3 = standard.overlays.foundation.tint2
@@ -1137,12 +1162,20 @@ function jo.framework:revertSkinInternal(standard)
     end
   end
   if standard.overlays.scar then
-    local _, id = getFrameworkValueFromStandard("ov_scars", standard.overlays.scar)
+    --rsg-character holds one scar: the first of a list goes in its keys, the others stay in `overlays`
+    local scars = standard.overlays.scar
+    local isList = table.type(scars) == "array"
+    local scar = isList and scars[1] or scars
+    local _, id = getFrameworkValueFromStandard("ov_scars", scar)
     if id then
       reverted.scars_t = id
-      reverted.scars_op = revertPercent(standard.overlays.scar.opacity)
-      standard.overlays.scar.id = nil
-      standard.overlays.scar.opacity = nil
+      reverted.scars_op = revertPercent(scar.opacity)
+      if isList then
+        table.remove(scars, 1)
+      else
+        scar.id = nil
+        scar.opacity = nil
+      end
     end
   end
   if standard.overlays.spots then
@@ -1181,6 +1214,8 @@ function jo.framework:revertSkinInternal(standard)
       standard.overlays.disc.opacity = nil
     end
   end
+  --what rsg-character has no key for (scars after the first, tints it does not paint) is kept with the skin
+  reverted.overlays = standard.overlays
 
   return reverted
 end
@@ -1224,6 +1259,26 @@ function jo.framework:updateUserSkinInternal(source, skin, overwrite)
       MySQL.update("UPDATE playerskins SET skin=? WHERE citizenid=?", { json.encode(decoded), identifiers.identifier })
     end)
   end
+end
+
+--rsg-character keys only jo_libs writes: a skin without any was saved by rsg-character, which paints it all itself
+local jolibsOnlyKeys = { "overlays", "acne_t", "complex_t", "disc_t", "foundation_id", "foundation_t", "shadows_c2", "shadows_c3", "lipsticks_c3" }
+
+---The face layers jo_libs repaints after rsg-character, painted as rsg-character would
+---@param skin table (A rsg-character skin)
+---@return table|nil overlays (`nil` when rsg-character painted them all)
+function jo.framework:getRepaintOverlays(skin)
+  local needed = false
+  for i = 1, #jolibsOnlyKeys do
+    if skin[jolibsOnlyKeys[i]] ~= nil then needed = true end
+  end
+  if not needed then return nil end
+  skin = table.copy(skin)
+  --rsg-character paints its default eyebrow when the skin has none
+  if tonumber(skin.eyebrows_t) == nil or tonumber(skin.eyebrows_op) == nil then
+    skin.eyebrows_t, skin.eyebrows_id, skin.eyebrows_c1, skin.eyebrows_op = 1, 10, 0, 100
+  end
+  return self:standardizeSkin(skin).overlays or {}
 end
 
 -- Players whose character is being created through jo.framework:createUser
@@ -1311,7 +1366,26 @@ function jo.framework:createUser(source, data, spawnCoordinate, isDead)
   end
 
   -- Saves the skin and clothes of the new player, gives the routing bucket back and opens the spawn selection
+  --rsg-character's SaveSkin only takes numbers: `overlays` (what has no rsg-character key) is added once it saved
+  local overlays = table.extract(data.skin, "overlays")
   jo.emit.triggerServerWithSource(source, rsgCharacter and "rsg-character:server:SaveSkin" or "rsg-appearance:server:SaveSkin", data.skin, data.comps)
+  if overlays then
+    local citizenid = RSGCore.Functions.GetPlayer(source)?.PlayerData.citizenid
+    local skin
+    --SaveSkin answers within a second; it refuses a skin silently: do not hold the creation for long
+    local deadline = GetGameTimer() + 5000
+    repeat
+      Wait(250)
+      skin = MySQL.scalar.await("SELECT skin FROM playerskins WHERE citizenid = ? ORDER BY id DESC LIMIT 1", { citizenid })
+    until skin or GetGameTimer() > deadline
+    if skin then
+      skin = UnJson(skin)
+      skin.overlays = overlays
+      MySQL.update.await("UPDATE playerskins SET skin = ? WHERE citizenid = ?", { json.encode(skin), citizenid })
+    else
+      wprint("createUser: the skin was not saved in time, the overlays without framework key are lost")
+    end
+  end
   return created
 end
 

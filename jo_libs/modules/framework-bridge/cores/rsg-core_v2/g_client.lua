@@ -16,3 +16,19 @@ RegisterNetEvent("rsg-appearance:client:ApplyClothes", function(clothes, ped, sk
   end
   TriggerServerEvent("jo_libs:server:applySkinAndClothes", ped, skin, clothes)
 end)
+
+--rsg-character paints only some face layers (no acne, complexion, mottling nor foundation, one scar, at most two
+--tints): jo_libs repaints the whole face texture after it, from the standard skin
+RegisterNetEvent("rsg-character:client:ApplyClothes", function(clothes, ped, skin)
+  ped = ped or PlayerPedId()
+  if not skin or not NetworkGetEntityIsNetworked(ped) then return end
+  TriggerServerEvent("jo_libs:server:rsg:applyOverlays", PedToNet(ped), skin)
+end)
+
+RegisterNetEvent("jo_libs:client:rsg:applyOverlays", function(netId, overlays)
+  if not jo.isModuleLoaded("pedTexture", false) or not jo.isModuleLoaded("component", false) then return end
+  local ped = NetToPed(netId)
+  if not DoesEntityExist(ped) then return end
+  jo.component.waitPedLoaded(ped)
+  jo.pedTexture.overwriteBodyPart(ped, "heads", overlays, true)
+end)

@@ -526,6 +526,32 @@ function jo.framework:revertSkin(standard)
   --a partial update (one key, the hairdresser) has neither overlays nor expressions: the cores index both
   standard.overlays = standard.overlays or {}
   standard.expressions = standard.expressions or {}
+  --a script that knows one scar only (the makeup hairdresser) writes its scar on a list: it replaces the scar of the same id
+  local scar = standard.overlays.scar
+  if type(scar) == "table" and scar.id ~= nil and #scar > 0 then
+    local scars = { { id = scar.id, opacity = scar.opacity } }
+    for i = 1, #scar do
+      if scar[i].id ~= scar.id then
+        scars[#scars + 1] = scar[i]
+      end
+    end
+    standard.overlays.scar = scars
+  end
+  --a layer at opacity 0, or an empty one (left by a menu), shows nothing: some frameworks would paint it at full opacity
+  for layerName, layer in pairs(standard.overlays) do
+    if table.type(layer) == "array" then
+      for i = #layer, 1, -1 do
+        if layer[i].opacity == 0 or table.count(layer[i]) == 0 then
+          table.remove(layer, i)
+        end
+      end
+      if #layer == 0 then
+        standard.overlays[layerName] = nil
+      end
+    elseif type(layer) == "table" and (layer.opacity == 0 or table.count(layer) == 0) then
+      standard.overlays[layerName] = nil
+    end
+  end
   local skin = self:revertSkinInternal(standard)
 
   for key, data in pairs(skin.overlays or {}) do

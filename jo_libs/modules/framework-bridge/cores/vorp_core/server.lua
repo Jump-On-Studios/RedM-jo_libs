@@ -92,7 +92,7 @@ local fromFrameworkToStandard = {
     [16] = { id = 0xCAACFD56, standard = { id = 014 } },
     [17] = { id = 0xB9675ACB, standard = { id = 015 } },
     [18] = { id = 0x3C2CE03C, standard = { id = 016 } },
-    [19] = { id = 0xF2D64D90, standard = { id = 016 } },
+    [19] = { id = 0xF2D64D90, standard = { id = 017 } },
     [20] = { id = 0xE389AEF7, standard = { id = 018 } },
     [21] = { id = 0x89317A44, standard = { id = 019 } },
     [22] = { id = 0x64B3347C, standard = { id = 020 } },
@@ -520,8 +520,10 @@ end
 function jo.framework:standardizeSkinInternal(skin)
   local standard = {}
 
-  local function decrease(value)
-    return math.max(GetValue(value, 1) - 1, 0)
+  --before M3, jo_libs stored the sheet grid + 1: the last variation of such a skin would be out of the sheet
+  local function sheetGrid(value, max)
+    value = tonumber(value)
+    return value and math.min(value, max)
   end
 
   standard.model = table.extract(skin, "sex")
@@ -700,7 +702,7 @@ function jo.framework:standardizeSkinInternal(skin)
 
   standard.overlays.eyeliner = needOverlay(skin.eyeliner_visibility) and {
     id = getStandardValuefromFramework("ov_eyeliners", skin.eyeliner_tx_id)?.id or 0,
-    sheetGrid = decrease(skin.eyeliner_palette_id),
+    sheetGrid = sheetGrid(skin.eyeliner_palette_id, 15),
     tint0 = skin.eyeliner_color_primary,
     opacity = self:convertToPercent(skin.eyeliner_opacity)
   }
@@ -712,7 +714,7 @@ function jo.framework:standardizeSkinInternal(skin)
 
   standard.overlays.eyeshadow = needOverlay(skin.shadows_visibility) and {
     id = 0,
-    sheetGrid = decrease(skin.shadows_palette_id),
+    sheetGrid = sheetGrid(skin.shadows_palette_id, 5),
     tint0 = skin.shadows_palette_color_primary,
     tint1 = skin.shadows_palette_color_secondary,
     tint2 = skin.shadows_palette_color_tertiary,
@@ -735,7 +737,7 @@ function jo.framework:standardizeSkinInternal(skin)
 
   standard.overlays.lipstick = needOverlay(skin.lipsticks_visibility) and {
     id = 0,
-    sheetGrid = decrease(skin.lipsticks_palette_id),
+    sheetGrid = sheetGrid(skin.lipsticks_palette_id, 7),
     tint0 = skin.lipsticks_palette_color_primary,
     tint1 = skin.lipsticks_palette_color_secondary,
     tint2 = skin.lipsticks_palette_color_tertiary,
@@ -763,6 +765,14 @@ function jo.framework:standardizeSkinInternal(skin)
   skin.scars_tx_id = nil
   skin.scars_opacity = nil
   skin.scars_visibility = nil
+  --the scars after the first are kept in `overlays`: one list, the first scar ahead
+  local otherScars = skin.overlays and table.type(skin.overlays.scar) == "array" and table.extract(skin.overlays, "scar")
+  if otherScars then
+    standard.overlays.scar = { standard.overlays.scar }
+    for i = 1, #otherScars do
+      table.insert(standard.overlays.scar, otherScars[i])
+    end
+  end
 
   standard.overlays.spots = needOverlay(skin.spots_visibility) and {
     id = getStandardValuefromFramework("ov_spots", skin.spots_tx_id)?.id or 0,
@@ -819,7 +829,7 @@ function jo.framework:standardizeSkinInternal(skin)
     tint0 = skin.foundation_palette_color_primary,
     tint1 = skin.foundation_palette_color_secondary,
     tint2 = skin.foundation_palette_color_tertiary,
-    sheetGrid = decrease(skin.foundation_palette_id),
+    sheetGrid = sheetGrid(skin.foundation_palette_id, 5),
     opacity = self:convertToPercent(skin.foundation_opacity)
   }
   skin.foundation_tx_id = nil
@@ -835,7 +845,7 @@ function jo.framework:standardizeSkinInternal(skin)
     tint0 = skin.paintedmasks_palette_color_primary,
     tint1 = skin.paintedmasks_palette_color_secondary,
     tint2 = skin.paintedmasks_palette_color_tertiary,
-    sheetGrid = decrease(skin.paintedmasks_palette_id),
+    sheetGrid = skin.paintedmasks_palette_id,
     opacity = self:convertToPercent(skin.paintedmasks_opacity)
   }
   skin.paintedmasks_tx_id = nil
@@ -860,10 +870,6 @@ end
 
 function jo.framework:revertSkinInternal(standard)
   local reverted = {}
-
-  local function increase(value)
-    return GetValue(value, 0) + 1
-  end
 
   --VORP stores hashes: the index form (headIndex, bodiesIndex, skinTone, eyesIndex, teethIndex) is converted
   --when no hash is given. Only with a model: a partial update (one key) must not invent a head or a body
@@ -1023,7 +1029,7 @@ function jo.framework:revertSkinInternal(standard)
     if tx_id then
       reverted.eyeliner_visibility = 1
       reverted.eyeliner_tx_id = tx_id
-      reverted.eyeliner_palette_id = increase(standard.overlays.eyeliner.sheetGrid)
+      reverted.eyeliner_palette_id = standard.overlays.eyeliner.sheetGrid
       reverted.eyeliner_color_primary = standard.overlays.eyeliner.tint0
       reverted.eyeliner_opacity = standard.overlays.eyeliner.opacity
       standard.overlays.eyeliner.id = nil
@@ -1037,7 +1043,7 @@ function jo.framework:revertSkinInternal(standard)
     if tx_id then
       reverted.shadows_visibility = 1
       reverted.shadows_tx_id = tx_id
-      reverted.shadows_palette_id = increase(standard.overlays.eyeshadow.sheetGrid)
+      reverted.shadows_palette_id = standard.overlays.eyeshadow.sheetGrid
       reverted.shadows_palette_color_primary = standard.overlays.eyeshadow.tint0
       reverted.shadows_palette_color_secondary = standard.overlays.eyeshadow.tint1
       reverted.shadows_palette_color_tertiary = standard.overlays.eyeshadow.tint2
@@ -1065,7 +1071,7 @@ function jo.framework:revertSkinInternal(standard)
     if tx_id then
       reverted.lipsticks_visibility = 1
       reverted.lipsticks_tx_id = tx_id
-      reverted.lipsticks_palette_id = increase(standard.overlays.lipstick.sheetGrid)
+      reverted.lipsticks_palette_id = standard.overlays.lipstick.sheetGrid
       reverted.lipsticks_palette_color_primary = standard.overlays.lipstick.tint0
       reverted.lipsticks_palette_color_secondary = standard.overlays.lipstick.tint1
       reverted.lipsticks_palette_color_tertiary = standard.overlays.lipstick.tint2
@@ -1089,13 +1095,21 @@ function jo.framework:revertSkinInternal(standard)
     end
   end
   if standard.overlays.scar then
-    local _, tx_id = getFrameworkValueFromStandard("ov_scars", standard.overlays.scar)
+    --VORP holds one scar: the first of a list goes in its keys, the others stay in `overlays`
+    local scars = standard.overlays.scar
+    local isList = table.type(scars) == "array"
+    local scar = isList and scars[1] or scars
+    local _, tx_id = getFrameworkValueFromStandard("ov_scars", scar)
     if tx_id then
       reverted.scars_visibility = 1
       reverted.scars_tx_id = tx_id
-      reverted.scars_opacity = standard.overlays.scar.opacity
-      standard.overlays.scar.id = nil
-      standard.overlays.scar.opacity = nil
+      reverted.scars_opacity = scar.opacity
+      if isList then
+        table.remove(scars, 1)
+      else
+        scar.id = nil
+        scar.opacity = nil
+      end
     end
   end
   if standard.overlays.spots then
@@ -1168,7 +1182,7 @@ function jo.framework:revertSkinInternal(standard)
       reverted.foundation_palette_color_primary = standard.overlays.foundation.tint0
       reverted.foundation_palette_color_secondary = standard.overlays.foundation.tint1
       reverted.foundation_palette_color_tertiary = standard.overlays.foundation.tint2
-      reverted.foundation_palette_id = increase(standard.overlays.foundation.sheetGrid)
+      reverted.foundation_palette_id = standard.overlays.foundation.sheetGrid
       reverted.foundation_opacity = standard.overlays.foundation.opacity
       standard.overlays.foundation.id = nil
       standard.overlays.foundation.tint0 = nil
