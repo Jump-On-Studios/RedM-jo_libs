@@ -114,6 +114,9 @@ function jo.input.nui(options, cb)
   local function reset()
     SetNuiFocus(isFocused, isFocused)
     SetNuiFocusKeepInput(keepInput)
+    -- the input frame stays on top of the others while forced: a click would give it the focus, and the keys would
+    -- no longer reach the other frames (a jo.menu shown again after the window)
+    jo.nui.resetFocus()
     nuiOpened = false
   end
   nuiResult = promise.new()
