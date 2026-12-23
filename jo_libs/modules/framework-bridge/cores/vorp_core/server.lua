@@ -1448,6 +1448,8 @@ function jo.framework:updateUserClothesInternal(source, clothes, overwrite)
     newClothes = self:getUserClothes(source)
     newClothes.bodies_upper = nil
     newClothes.bodies_lower = nil
+    --the teeth are bought at the hairdresser: an outfit does not replace them
+    newClothes.teeth = nil
     for _, data in pairs(newClothes) do
       data.hash = 0
     end
