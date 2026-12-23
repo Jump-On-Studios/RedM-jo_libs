@@ -364,6 +364,8 @@ function jo.framework:createUser(source, data, spawnCoordinate, isDead)
   data = GetValue(data, {})
   data.firstname = GetValue(data.firstname, "")
   data.lastname = GetValue(data.lastname, "")
+  local skin, clothes = data.skin or {}, table.copy(data.comps or {})
+  local previousClothes = self:getUserClothes(source)
   data.skin = self:revertSkin(data.skin)
   data.comps = self:revertClothes(data.comps)
 
@@ -391,6 +393,16 @@ function jo.framework:createUser(source, data, spawnCoordinate, isDead)
     waiter:resolve(false)
   end)
   local created = Await(waiter)
+  if created then
+    --vorp_character saves the appearance kept by its client with each purchase: without this, the first one would
+    --replace the new character's by the previous character's (or by nothing)
+    self:updateUserSkin(source, skin, true)
+    for i = 1, #jo.component.data.pedClothes do
+      local category = jo.component.data.pedClothes[i]
+      if previousClothes[category] and not clothes[category] then clothes[category] = { hash = 0 } end
+    end
+    self:updateUserClothes(source, clothes, true)
+  end
   TriggerClientEvent("vorp:initCharacter", source, spawnCoordinate.xyz, spawnCoordinate.w, isDead)
   SetTimeout(3000, function()
     TriggerEvent("vorp_NewCharacter", source)
