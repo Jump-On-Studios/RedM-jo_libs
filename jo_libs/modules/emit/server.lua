@@ -83,6 +83,14 @@ function jo.emit.triggerServerWithSource(source, event, ...)
   TriggerClientEvent("jo_libs:emit:client:redirect", source, event, ...)
 end
 
+--- Allow the clients to trigger an event on other clients with `jo.emit.triggerClient`. Undeclared events are refused
+---@param eventName string (The event name)
+function jo.emit.registerDispatch(eventName)
+  if type(eventName) ~= "string" then
+    error("jo.emit.registerDispatch: eventName must be a string", 2)
+  end
+  exports.jo_libs:jo_emit_registerDispatch(eventName)
+end
 
 jo.emit.triggerClient = setmetatable({
   latent = triggerClientLatent

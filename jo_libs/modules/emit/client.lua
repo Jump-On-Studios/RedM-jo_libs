@@ -64,8 +64,7 @@ RegisterNetEvent("jo_libs:client:emit:start", function(eventName)
   end)
 end)
 
----@deprecated since v2.12.2. Unsafe: the server relays this without validation, so any client can trigger arbitrary events on any client. Use a server-authoritative event instead.
---- A function to trigger client(s)
+--- A function to trigger client(s) <br> ⚠️ The event must be declared server side with `jo.emit.registerDispatch`. The arguments and the targets are not validated: don't use it for sensitive actions
 ---@param eventName string (The event name)
 ---@param source integer|table (The player ID or list of players ID)
 ---@param ... any (Other arguments)
