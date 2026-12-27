@@ -105,8 +105,8 @@ function jo.framework:getUserIdentifiers(source)
   return user:getIdentifiers()
 end
 
-jo.callback.register(jo.resourceName .. ":server:framework:getPlayerIdentifiers", function(source, playerId)
-  return jo.framework:getUserIdentifiers(playerId or source)
+jo.callback.register(jo.resourceName .. ":server:framework:getPlayerIdentifiers", function(source)
+  return jo.framework:getUserIdentifiers(source)
 end)
 
 --- Returns the current job assigned to a player
