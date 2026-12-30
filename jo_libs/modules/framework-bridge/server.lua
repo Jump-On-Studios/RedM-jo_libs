@@ -72,13 +72,13 @@ function jo.framework.UserClass:giveGold(amount)
 end
 
 --- Returns the name of the current active framework being used
----@return string (Return the name of the current framework : <br> `"VORP"` or `"RedEM"` or `"RedEM2023"` or `"qbr"` or `"rsg"` or `"qr"` or `"rpx"`)
+---@return string (Return the name of the current framework : <br> `"VORP"` or `"RedEM"` or `"RedEM2023"` or `"qbr"` or `"rsg"` or `"rsg_v2"` or `"rsg_v3"` or `"qr"` or `"rpx"`)
 function jo.framework:get()
   return jo.framework:getFrameworkDetected().id
 end
 
 --- Compares the current framework with a specified framework name
----@param name string (The name of the framework to check against <br> Supported frameworks : <br> `"VORP"` or `"RedEM"` or `"RedEM2023"` or `"qbr"` or `"rsg"` or `"qr"` or `"rpx"`)
+---@param name string (The name of the framework to check against <br> Supported frameworks : <br> `"VORP"` or `"RedEM"` or `"RedEM2023"` or `"qbr"` or `"rsg"` or `"rsg_v2"` or `"rsg_v3"` or `"qr"` or `"rpx"`)
 ---@return boolean (Return `true` if the current framework matches the name)
 function jo.framework:is(name)
   local coreId = self:get()
