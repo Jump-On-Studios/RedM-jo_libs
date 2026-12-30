@@ -33,7 +33,13 @@ return {
     id = "rsg_v2",
     name = "RSG V2 Core",
     folder = "rsg-core_v2",
-    matchResources = { "rsg-core>=2.0.0" },
+    matchResources = { "rsg-core>=2.0.0", "rsg-core<3.0.0" },
+  },
+  {
+    id = "rsg_v3",
+    name = "RSG V3 Core",
+    folder = "rsg-core_v3",
+    matchResources = { "rsg-core>=3.0.0" },
   },
   {
     id = "qr",

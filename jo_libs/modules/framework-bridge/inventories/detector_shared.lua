@@ -39,7 +39,13 @@ return {
     id = "rsg_v2",
     name = "RSG Inventory V2",
     folder = "rsg-inventory_v2",
-    matchResources = { "rsg-inventory>=2.0.0" },
+    matchResources = { "rsg-inventory>=2.0.0", "rsg-inventory<3.0.0" },
+  },
+  {
+    id = "rsg_v3",
+    name = "RSG Inventory V3",
+    folder = "rsg-inventory_v3",
+    matchResources = { "rsg-inventory>=3.0.0" },
   },
   {
     id = "qr",
